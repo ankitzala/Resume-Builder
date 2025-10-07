@@ -1,0 +1,363 @@
+/* AdminPanel.css - minimal, non-conflicting with Bootstrap
+   Keeps layout, sidebar, overlay and navigation only (no .card/.btn/.table overrides)
+*/
+
+/* Reset box-sizing for predictable layout */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* TRANSPARENT WRAPPER - preserves hero/particles behind */
+.wrapper {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  background: transparent;
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  padding: 0;
+}
+
+/* MAIN PANEL CONTAINER */
+.main-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100vh;
+  margin-left: 320px; /* matches sidebar width on desktop */
+  background: transparent;
+  overflow: hidden;
+}
+
+/* SIDEBAR - only layout / overlay; allow inline background-image to show */
+.sidebar {
+  flex: 0 0 320px;
+  max-width: 380px;
+  padding: 28px 22px;
+  background-color: transparent; /* let inline background-image be visible */
+  backdrop-filter: blur(8px) saturate(110%);
+  -webkit-backdrop-filter: blur(8px) saturate(110%);
+  border-radius: 0 16px 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: #0f172a;
+  min-height: 100vh;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  box-shadow: 0 8px 30px rgba(16, 24, 40, 0.06);
+  border-right: 1px solid rgba(15, 23, 42, 0.06);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  position: relative; /* for overlay pseudo-element */
+}
+
+/* overlay to make text readable while preserving background-image */
+.sidebar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 0 16px 16px 0;
+  background: rgba(255, 255, 255, 0.35); /* tweak alpha to taste */
+  z-index: 0;
+}
+
+/* turn into solid/opaque overlay when no image is present:
+   To use, add class "no-image" to .sidebar (e.g. <div className={`sidebar ${!image ? 'no-image' : ''}`}>)
+*/
+.sidebar.no-image::after {
+  background: rgba(255, 255, 255, 0.98);
+}
+
+/* ensure sidebar inner content sits above overlay */
+.sidebar .sidebar-wrapper {
+  position: relative;
+  z-index: 1;
+}
+
+/* Logo area inside sidebar */
+.logo {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0;
+  margin-bottom: 8px;
+}
+
+.logo .logo-img img {
+  height: 40px;
+  width: 40px;
+  object-fit: contain;
+}
+
+/* NAV container inside sidebar */
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+/* minimal nav link styling — uses Bootstrap's own .nav/.nav-link baseline but we give smaller tweaks */
+.sidebar .nav .nav-item {
+  margin: 0;
+}
+
+.sidebar .nav .nav-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 0.95rem;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  color: inherit; /* let Bootstrap default color apply, or inherited color */
+  background: transparent;
+}
+
+/* hover / active states (keep them visually distinct but not overriding Bootstrap more than needed) */
+.sidebar .nav .nav-link:hover {
+  transform: translateX(3px);
+  box-shadow: 0 6px 20px rgba(16, 24, 40, 0.04);
+}
+
+.sidebar .nav .nav-link.active {
+  transform: translateX(4px);
+  box-shadow: 0 8px 28px rgba(16, 24, 40, 0.08);
+  color: #fff; /* if using gradient background, you may want to add background via inline class or small rule */
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+}
+
+/* small icon inside nav (keeps icon sizing consistent) */
+.sidebar .nav .nav-link i {
+  width: 20px;
+  text-align: center;
+  font-size: 16px;
+  display: inline-block;
+}
+
+/* Sidebar footer */
+.sidebar-footer {
+  margin-top: auto;
+  padding: 12px 2px;
+  text-align: center;
+  font-size: 12px;
+  color: rgba(15, 23, 42, 0.7);
+}
+
+/* mobile toggle button (kept minimal) */
+.mobile-menu-toggle {
+  display: none;
+  position: fixed;
+  top: 20px;
+  left: 16px;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  color: #0f172a;
+  font-size: 1.25rem;
+  z-index: 1102;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 25px rgba(16, 24, 40, 0.08);
+  transition: transform 0.25s ease;
+}
+
+.mobile-menu-toggle:hover {
+  transform: scale(1.04);
+}
+
+/* content area wrapper */
+.content {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 28px 32px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* header/footer padding adjustments (no visual overrides of Bootstrap styles for elements themselves)
+   + ensure header/nav/footer render above fixed-plugin by creating stacking context */
+.main-panel > nav,
+.main-panel > header,
+.main-panel > footer {
+  padding: 12px 32px;
+  position: relative; /* create stacking context */
+  z-index: 1115;      /* higher than .fixed-plugin (1050) so header/profile sit above it */
+}
+
+/* Utility class to ensure avatar/profile sits on top of everything (apply to your header avatar element)
+   Example: <img className="profile-avatar" src={user.avatar} alt="Profile" /> */
+.profile-avatar {
+  position: relative;
+  z-index: 1125; /* above header/nav stacking context */
+  display: inline-block;
+  /* optional: keep avatar visually consistent; adjust as needed */
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 4px 12px rgba(16,24,40,0.12);
+}
+
+/* fixed plugin minimal placement (appearance still controlled by plugin component inline or local classes) */
+.fixed-plugin {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 1050;
+  border-radius: 12px;
+  box-shadow: 0 8px 30px rgba(16, 24, 40, 0.06);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  background: rgba(255,255,255,0.98);
+  padding: 12px;
+}
+
+/* RESPONSIVE */
+@media (max-width: 768px) {
+  .mobile-menu-toggle {
+    display: inline-flex;
+  }
+
+  .sidebar {
+    width: 85%;
+    max-width: 340px;
+    transform: translateX(-110%);
+    transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 1100;
+    padding-top: 90px;
+    height: 100vh;
+    border-radius: 0 16px 16px 0;
+    box-shadow: none;
+  }
+
+  .sidebar.mobile-active {
+    transform: translateX(0);
+    box-shadow: 0 8px 40px rgba(16, 24, 40, 0.08);
+  }
+
+  .mobile-overlay {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.12);
+    z-index: 1099;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    pointer-events: none;
+    backdrop-filter: blur(4px);
+  }
+
+  .mobile-overlay.active {
+    display: block;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .main-panel {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .content {
+    padding: 18px 14px;
+  }
+
+  .main-panel > nav,
+  .main-panel > header,
+  .main-panel > footer {
+    padding: 12px 14px;
+  }
+}
+
+@media (min-width: 769px) {
+  .sidebar {
+    position: fixed;
+    left: 0;
+    width: 320px;
+    height: 100vh;
+    transform: none !important;
+  }
+
+  .mobile-menu-toggle,
+  .mobile-overlay {
+    display: none !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  .sidebar {
+    flex: 0 0 340px;
+    width: 340px;
+    padding: 34px 26px;
+  }
+
+  .main-panel {
+    margin-left: 340px;
+  }
+
+  .content {
+    padding: 32px 40px;
+  }
+
+  .main-panel > nav,
+  .main-panel > header,
+  .main-panel > footer {
+    padding: 16px 40px;
+  }
+}
+
+/* Accessibility focus rings (keeps focus visible without heavy style overrides) */
+:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* Reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Print adjustments */
+@media print {
+  .sidebar,
+  .mobile-menu-toggle,
+  .fixed-plugin {
+    display: none !important;
+  }
+
+  .main-panel {
+    margin-left: 0;
+    padding: 0;
+    width: 100%;
+  }
+
+  .wrapper {
+    background: white;
+  }
+}
