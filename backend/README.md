@@ -174,3 +174,9 @@ $env:FLASK_APP = "app.py"
 flask db init
 flask db migrate -m "initial migration"
 flask db upgrade
+
+
+github update vertion controll
+git add .
+git commit -m "Updated some files"
+git push

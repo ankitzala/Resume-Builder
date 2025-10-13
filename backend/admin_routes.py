@@ -7,7 +7,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from datetime import datetime, timedelta
 from sqlalchemy import func, desc, and_, or_
 from db import db
-from models import User, Resume, PersonalDetail, Experience, Education, Skill, ResumeSection
+from models import User, Template, Resume, PersonalDetail, Experience, Education, Skill, ResumeSection
 from auth import build_avatar_url
 import logging
 import csv
@@ -15,6 +15,19 @@ import io
 import json
 import random
 import traceback
+import os
+from werkzeug.utils import secure_filename
+
+# ------------------------------------------------------------------
+# File Upload Configuration
+# ------------------------------------------------------------------
+UPLOAD_FOLDER = 'uploads/templates'
+ALLOWED_EXTENSIONS = {'jsx', 'js'}
+ALLOWED_IMAGES = {'png', 'jpg', 'jpeg', 'gif'}
+
+def allowed_file(filename, allowed_set):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in allowed_set
+
 
 logger = logging.getLogger(__name__)
 
@@ -147,7 +160,7 @@ def analyze_industries(job_titles):
 def admin_health_check():
     """Simple health check endpoint for admin module"""
     try:
-        db.session.execute('SELECT 1').fetchone()
+        db.session.execute(db.text('SELECT 1')).fetchone()
         return jsonify({
             'success': True,
             'status': 'healthy',
@@ -1386,58 +1399,17 @@ def get_admin_stats():
 @jwt_required()
 @admin_required
 def get_templates():
-    """Get all available resume templates"""
+    """Get all available resume templates from database"""
     try:
-        # Define available templates (hardcoded or from database)
-        templates = [
-            {
-                'id': 'modern',
-                'name': 'Modern Template',
-                'description': 'Clean and professional modern design',
-                'preview': '/templates/previews/modern.png',
-                'isActive': True,
-                'isDefault': True,
-                'usageCount': Resume.query.filter_by(theme='modern').count(),
-                'created_at': '2024-01-01',
-                'category': 'Professional'
-            },
-            {
-                'id': 'classic',
-                'name': 'Classic Template',
-                'description': 'Traditional and timeless layout',
-                'preview': '/templates/previews/classic.png',
-                'isActive': True,
-                'isDefault': False,
-                'usageCount': Resume.query.filter_by(theme='classic').count(),
-                'created_at': '2024-01-01',
-                'category': 'Traditional'
-            },
-            {
-                'id': 'creative',
-                'name': 'Creative Template',
-                'description': 'Bold and artistic design for creative professionals',
-                'preview': '/templates/previews/creative.png',
-                'isActive': True,
-                'isDefault': False,
-                'usageCount': Resume.query.filter_by(theme='creative').count(),
-                'created_at': '2024-01-01',
-                'category': 'Creative'
-            }
-        ]
-        
+        templates = Template.query.order_by(Template.is_default.desc(), Template.name).all()
         return jsonify({
             'success': True,
-            'templates': templates,
+            'templates': [t.to_dict() for t in templates],
             'total': len(templates)
         }), 200
-        
     except Exception as e:
         logger.error(f"Error fetching templates: {str(e)}")
-        return jsonify({
-            'success': False,
-            'message': 'Failed to fetch templates',
-            'error': str(e)
-        }), 500
+        return jsonify({'success': False, 'message': str(e)}), 500
 
 
 @admin_bp.route('/templates/stats', methods=['GET'])
@@ -1446,6 +1418,10 @@ def get_templates():
 def get_template_stats():
     """Get template usage statistics"""
     try:
+        # ✅ Count actual templates from database
+        total_templates = Template.query.count()
+        active_templates = Template.query.filter_by(is_active=True).count()
+        
         # Get theme distribution
         theme_stats = db.session.query(
             Resume.theme,
@@ -1466,7 +1442,8 @@ def get_template_stats():
         return jsonify({
             'success': True,
             'stats': {
-                'totalTemplates': 3,  # Update based on your templates
+                'totalTemplates': total_templates,      
+                'activeTemplates': active_templates,    
                 'totalResumes': total_resumes,
                 'templateUsage': template_usage
             }
@@ -1478,4 +1455,251 @@ def get_template_stats():
             'success': False,
             'message': 'Failed to fetch template stats',
             'error': str(e)
+        }), 500
+
+# ------------------------------------------------------------------
+# Upload Template
+# ------------------------------------------------------------------
+@admin_bp.route('/templates/upload', methods=['POST'])
+@jwt_required()
+@admin_required
+def upload_template():
+    """Upload a new template with JSX file and preview"""
+    try:
+        name = request.form.get('name', '').strip()
+        description = request.form.get('description', '').strip()
+        category = request.form.get('category', 'professional')
+        
+        if not name or not description:
+            return jsonify({'success': False, 'message': 'Name and description are required'}), 400
+        
+        # Check if template exists
+        existing = Template.query.filter_by(name=name).first()
+        if existing:
+            return jsonify({'success': False, 'message': 'Template with this name already exists'}), 400
+        
+        # Create upload folder if not exists
+        os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+        os.makedirs(os.path.join(UPLOAD_FOLDER, 'previews'), exist_ok=True)
+        
+        component_path = None
+        preview_url = None
+        
+        # Handle JSX/JS file upload
+        if 'template' in request.files:
+            file = request.files['template']
+            if file and file.filename and allowed_file(file.filename, ALLOWED_EXTENSIONS):
+                filename = secure_filename(f"{name.replace(' ', '_')}_{file.filename}")
+                filepath = os.path.join(UPLOAD_FOLDER, filename)
+                file.save(filepath)
+                component_path = f"templates/{filename}"
+                logger.info(f"Template file saved: {filepath}")
+        
+        # Handle preview image upload
+        if 'preview' in request.files:
+            file = request.files['preview']
+            if file and file.filename and allowed_file(file.filename, ALLOWED_IMAGES):
+                filename = secure_filename(f"{name.replace(' ', '_')}_preview_{file.filename}")
+                filepath = os.path.join(UPLOAD_FOLDER, 'previews', filename)
+                file.save(filepath)
+                preview_url = f"/uploads/templates/previews/{filename}"
+                logger.info(f"Preview image saved: {filepath}")
+        
+        # Create template in database
+        new_template = Template(
+            name=name,
+            description=description,
+            category=category,
+            component_path=component_path,
+            preview_url=preview_url,
+            is_active=True,
+            is_default=False
+        )
+        
+        db.session.add(new_template)
+        db.session.commit()
+        
+        logger.info(f"Template '{name}' created successfully with ID: {new_template.id}")
+        
+        return jsonify({
+            'success': True,
+            'message': 'Template uploaded successfully',
+            'template': new_template.to_dict()
+        }), 201
+        
+    except Exception as e:
+        logger.error(f"Error uploading template: {str(e)}")
+        logger.error(traceback.format_exc())
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+# ------------------------------------------------------------------
+# Get Template Preview (with code)
+# ------------------------------------------------------------------
+@admin_bp.route('/templates/<int:template_id>/preview', methods=['GET'])
+@jwt_required()
+@admin_required
+def get_template_preview(template_id):
+    """Get template code for live preview"""
+    try:
+        template = Template.query.get_or_404(template_id)
+        
+        code = None
+        # Read the JSX file content
+        if template.component_path:
+            file_path = os.path.join('uploads', template.component_path)
+            if os.path.exists(file_path):
+                with open(file_path, 'r', encoding='utf-8') as f:
+                    code = f.read()
+                logger.info(f"Template code loaded: {file_path}")
+        
+        return jsonify({
+            'success': True,
+            'template': template.to_dict(),
+            'code': code
+        }), 200
+        
+    except Exception as e:
+        logger.error(f"Error fetching template preview: {str(e)}")
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+# ------------------------------------------------------------------
+# Public Templates (for regular users)
+# ------------------------------------------------------------------
+@admin_bp.route('/templates/public', methods=['GET'])
+def get_public_templates():
+    """Get all active templates for users"""
+    try:
+        templates = Template.query.filter_by(is_active=True).order_by(
+            Template.is_default.desc(), 
+            Template.name
+        ).all()
+        
+        return jsonify({
+            'success': True,
+            'templates': [t.to_dict() for t in templates],
+            'total': len(templates)
+        }), 200
+        
+    except Exception as e:
+        logger.error(f"Error fetching public templates: {str(e)}")
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+# ------------------------------------------------------------------
+# Delete Template
+# ------------------------------------------------------------------
+@admin_bp.route('/templates/<int:template_id>', methods=['DELETE'])
+@jwt_required()
+@admin_required
+def delete_template(template_id):
+    """Delete a template"""
+    try:
+        template = Template.query.get_or_404(template_id)
+        
+        # Don't allow deleting default template
+        if template.is_default:
+            return jsonify({
+                'success': False,
+                'message': 'Cannot delete the default template. Set another template as default first.'
+            }), 400
+        
+        template_name = template.name
+        
+        # Delete associated files
+        if template.component_path:
+            file_path = os.path.join('uploads', template.component_path)
+            if os.path.exists(file_path):
+                os.remove(file_path)
+                logger.info(f"Deleted template file: {file_path}")
+        
+        if template.preview_url:
+            # Extract filename from URL and delete
+            preview_file = template.preview_url.replace('/uploads/', '')
+            preview_path = os.path.join('uploads', preview_file)
+            if os.path.exists(preview_path):
+                os.remove(preview_path)
+                logger.info(f"Deleted preview file: {preview_path}")
+        
+        # Delete from database
+        db.session.delete(template)
+        db.session.commit()
+        
+        logger.info(f"Template '{template_name}' deleted successfully")
+        
+        return jsonify({
+            'success': True,
+            'message': f'Template "{template_name}" deleted successfully'
+        }), 200
+        
+    except Exception as e:
+        logger.error(f"Error deleting template: {str(e)}")
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': 'Failed to delete template',
+            'error': str(e)
+        }), 500
+
+
+# ------------------------------------------------------------------
+# maintenance mode
+# ------------------------------------------------------------------
+
+@admin_bp.route('/settings/maintenance', methods=['GET'])
+def get_maintenance_status():
+    """Get current maintenance mode status - PUBLIC ENDPOINT (no auth required)"""
+    try:
+        # In production, store this in database or config file
+        # For now, using a simple file-based approach
+        import os
+        
+        maintenance_file = 'maintenance_mode.txt'
+        maintenance_mode = False
+        
+        if os.path.exists(maintenance_file):
+            with open(maintenance_file, 'r') as f:
+                content = f.read().strip()
+                maintenance_mode = content.lower() == 'true'
+        
+        return jsonify({
+            'success': True,
+            'maintenanceMode': maintenance_mode,
+            'message': 'Maintenance mode active' if maintenance_mode else 'Service operational'
+        }), 200
+        
+    except Exception as e:
+        logger.error(f"Error checking maintenance status: {str(e)}")
+        return jsonify({
+            'success': True,
+            'maintenanceMode': False
+        }), 200
+
+
+@admin_bp.route('/settings/maintenance', methods=['PUT'])
+@jwt_required()
+@admin_required
+def update_maintenance_status():
+    """Update maintenance mode status - ADMIN ONLY"""
+    try:
+        data = request.get_json()
+        maintenance_mode = data.get('maintenanceMode', False)
+        
+        # Save to file (in production, use database)
+        maintenance_file = 'maintenance_mode.txt'
+        with open(maintenance_file, 'w') as f:
+            f.write('true' if maintenance_mode else 'false')
+        
+        logger.info(f"Maintenance mode {'enabled' if maintenance_mode else 'disabled'} by admin")
+        
+        return jsonify({
+            'success': True,
+            'maintenanceMode': maintenance_mode,
+            'message': f"Maintenance mode {'enabled' if maintenance_mode else 'disabled'} successfully"
+        }), 200
+        
+    except Exception as e:
+        logger.error(f"Error updating maintenance status: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': str(e)
         }), 500

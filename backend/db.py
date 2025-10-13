@@ -1,9 +1,9 @@
+# File: db.py
 import logging
 import traceback
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
-# ADD: flask_migrate
-from flask_migrate import Migrate  
+from flask_migrate import Migrate
 
 # Initialize logger
 logger = logging.getLogger(__name__)
@@ -11,20 +11,30 @@ logger = logging.getLogger(__name__)
 # SQLAlchemy instance
 db = SQLAlchemy()
 
-# ADD: Migrate instance
-migrate = Migrate()  
+# Migrate instance
+migrate = Migrate()
 
 def init_db(app):
     try:
         # Initialize SQLAlchemy with the Flask app
         db.init_app(app)
 
-        # ADD: bind Migrate with app + db
+        # Bind Migrate with app + db
         migrate.init_app(app, db)
 
         with app.app_context():
-            # Use absolute imports to avoid relative import errors
-            from models import User, Resume
+            # ✅ IMPORT ALL MODELS - This is critical!
+            from models import (
+                User, 
+                Template,          # NEW - Must import!
+                Resume, 
+                PersonalDetail, 
+                Experience, 
+                Education, 
+                Skill, 
+                ResumeSection, 
+                AISuggestion
+            )
 
             # Create tables
             db.create_all()

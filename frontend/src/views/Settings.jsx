@@ -1,4 +1,4 @@
-// File: Settings.jsx
+// File: Settings.jsx - COMPLETE WITH MAINTENANCE MODE
 import React, { useState, useEffect } from "react";
 import {
   Card,
@@ -14,6 +14,7 @@ import {
   Modal,
   Badge
 } from "react-bootstrap";
+import api from "../api";
 
 function Settings() {
   const [showBackupModal, setShowBackupModal] = useState(false);
@@ -26,9 +27,9 @@ function Settings() {
     siteName: 'Resume Builder Pro',
     siteEmail: 'admin@resumebuilder.com',
     allowRegistration: true,
-    requireEmailVerification: false, // Since we don't have email verification in the model
-    maxResumePerUser: 50, // Generous limit
-    maxUploadSize: 10, // 10MB for avatar uploads
+    requireEmailVerification: false,
+    maxResumePerUser: 50,
+    maxUploadSize: 10,
     autoBackup: true,
     backupFrequency: 'daily',
     maintenanceMode: false
@@ -43,7 +44,6 @@ function Settings() {
     uptime: '99.9%'
   });
 
-  // Email templates for resume builder specific emails
   const [emailTemplates, setEmailTemplates] = useState([
     { 
       id: 1, 
@@ -105,12 +105,18 @@ function Settings() {
 
   const loadSettings = async () => {
     try {
-      // In a real app, you would load settings from your backend
-      // For now, we'll use the default settings
+      // Load maintenance mode status from backend
+      const { data } = await api.get('/admin/settings/maintenance');
+      if (data.success) {
+        setSettings(prev => ({
+          ...prev,
+          maintenanceMode: data.maintenanceMode
+        }));
+      }
       setError(null);
     } catch (err) {
       console.error('Error loading settings:', err);
-      setError('Failed to load settings');
+      // Don't show error for initial load
     }
   };
 
@@ -119,15 +125,27 @@ function Settings() {
       setLoading(true);
       setError(null);
       
-      // In a real app, you would save settings to your backend
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      // Save maintenance mode if it's part of General settings
+      if (section === 'General') {
+        try {
+          const response = await api.put('/admin/settings/maintenance', {
+            maintenanceMode: settings.maintenanceMode
+          });
+          
+          if (response.data.success) {
+            console.log('Maintenance mode updated:', response.data.maintenanceMode);
+          }
+        } catch (err) {
+          console.error('Error saving maintenance mode:', err);
+          throw new Error(err.response?.data?.message || 'Failed to save maintenance mode');
+        }
+      }
       
       setSuccess(`${section} settings saved successfully!`);
       setTimeout(() => setSuccess(null), 3000);
     } catch (err) {
       console.error('Error saving settings:', err);
-      setError('Failed to save settings');
+      setError(err.message || 'Failed to save settings');
     } finally {
       setLoading(false);
     }
@@ -179,11 +197,13 @@ function Settings() {
             <Card.Body>
               {error && (
                 <Alert variant="danger" dismissible onClose={() => setError(null)}>
+                  <i className="fas fa-exclamation-triangle me-2"></i>
                   {error}
                 </Alert>
               )}
               {success && (
                 <Alert variant="success" dismissible onClose={() => setSuccess(null)}>
+                  <i className="fas fa-check-circle me-2"></i>
                   {success}
                 </Alert>
               )}
@@ -251,31 +271,93 @@ function Settings() {
                     </Row>
                     <Row>
                       <Col md="12">
-                        <Form.Check
-                          type="checkbox"
-                          label="Allow new user registrations"
-                          checked={settings.allowRegistration}
-                          onChange={(e) => handleInputChange('general', 'allowRegistration', e.target.checked)}
-                          className="mb-3"
-                        />
-                        <Form.Check
-                          type="checkbox"
-                          label="Enable maintenance mode"
-                          checked={settings.maintenanceMode}
-                          onChange={(e) => handleInputChange('general', 'maintenanceMode', e.target.checked)}
-                          className="mb-3"
-                        />
-                        <Form.Text className="text-muted">
-                          Maintenance mode will prevent users from accessing the application
-                        </Form.Text>
+                        <Card className="mb-3" style={{ background: '#f8f9fa', border: '1px solid #dee2e6' }}>
+                          <Card.Body>
+                            <h6 className="mb-3">
+                              <i className="fas fa-cog me-2"></i>
+                              Application Settings
+                            </h6>
+                            <Form.Check
+                              type="checkbox"
+                              label="Allow new user registrations"
+                              checked={settings.allowRegistration}
+                              onChange={(e) => handleInputChange('general', 'allowRegistration', e.target.checked)}
+                              className="mb-3"
+                            />
+                            
+                            <Card 
+                              className="mb-0" 
+                              style={{ 
+                                border: settings.maintenanceMode ? '2px solid #dc3545' : '1px solid #dee2e6',
+                                background: settings.maintenanceMode ? '#fff5f5' : 'white'
+                              }}
+                            >
+                              <Card.Body className="py-2">
+                                <div className="d-flex align-items-center justify-content-between">
+                                  <div>
+                                    <Form.Check
+                                      type="checkbox"
+                                      id="maintenance-mode-check"
+                                      label=""
+                                      checked={settings.maintenanceMode}
+                                      onChange={(e) => handleInputChange('general', 'maintenanceMode', e.target.checked)}
+                                      className="mb-0"
+                                      style={{ display: 'inline-block', marginRight: '10px' }}
+                                    />
+                                    <label 
+                                      htmlFor="maintenance-mode-check" 
+                                      style={{ cursor: 'pointer', fontWeight: 600 }}
+                                    >
+                                      <i className={`fas fa-tools me-2 ${settings.maintenanceMode ? 'text-danger' : ''}`}></i>
+                                      Enable Maintenance Mode
+                                    </label>
+                                  </div>
+                                  {settings.maintenanceMode && (
+                                    <Badge bg="danger" className="px-3 py-2">
+                                      <i className="fas fa-exclamation-triangle me-1"></i>
+                                      ACTIVE
+                                    </Badge>
+                                  )}
+                                </div>
+                                <div className="mt-2">
+                                  <Form.Text className={settings.maintenanceMode ? 'text-danger' : 'text-muted'}>
+                                    {settings.maintenanceMode ? (
+                                      <>
+                                        <i className="fas fa-info-circle me-1"></i>
+                                        <strong>Maintenance mode is currently ACTIVE.</strong> Regular users cannot access the application. 
+                                        Only administrators can log in and access the system.
+                                      </>
+                                    ) : (
+                                      <>
+                                        When enabled, maintenance mode will prevent regular users from accessing the application. 
+                                        Administrators will still have full access to manage the system.
+                                      </>
+                                    )}
+                                  </Form.Text>
+                                </div>
+                              </Card.Body>
+                            </Card>
+                          </Card.Body>
+                        </Card>
                       </Col>
                     </Row>
                     <Button 
-                      variant="primary" 
+                      variant={settings.maintenanceMode ? 'danger' : 'primary'}
                       onClick={() => handleSaveSettings('General')}
                       disabled={loading}
+                      className="px-4"
                     >
-                      {loading ? 'Saving...' : 'Save General Settings'}
+                      {loading ? (
+                        <>
+                          <span className="spinner-border spinner-border-sm me-2"></span>
+                          Saving...
+                        </>
+                      ) : (
+                        <>
+                          <i className="fas fa-save me-2"></i>
+                          Save General Settings
+                        </>
+                      )}
                     </Button>
                   </Form>
                 </Tab>

@@ -1,5 +1,5 @@
-// File: App.jsx - Enhanced with Admin Route Protection
-import React from "react";
+// File: App.jsx - COMPLETE with Hero on Maintenance Page
+import React, { useState, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from "react-router-dom";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -10,10 +10,12 @@ import EditResume from "./components/resume/[resumeId]/edit/index";
 import Export from "./pages/Export";
 import Header from "./components/Header/Header";
 import AdminPanel from "./pages/AdminPanel";
+import Maintenance from "./pages/Maintenance";
 import { loadTokensFromStorage, setAuthToken } from "./api";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { ToasterProvider } from "./components/resume/components/ui/Toaster";
 import { ResumeInfoProvider } from "./contexts/ResumeInfoContext";
+import api from "./api";
 import "./index.css";
 import "bootstrap/dist/css/bootstrap.min.css";
 
@@ -23,7 +25,68 @@ if (_initialTokens?.access_token) {
   setAuthToken(_initialTokens.access_token);
 }
 
-// Protected route component
+// ==================================================================================
+// MAINTENANCE MODE WRAPPER
+// ==================================================================================
+function MaintenanceModeWrapper({ children }) {
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const { isAdmin, user } = useAuth();
+
+  useEffect(() => {
+    checkMaintenanceMode();
+  }, []);
+
+  const checkMaintenanceMode = async () => {
+    try {
+      const { data } = await api.get('/admin/settings/maintenance');
+      setMaintenanceMode(data.maintenanceMode || false);
+    } catch (err) {
+      console.error('Error checking maintenance mode:', err);
+      setMaintenanceMode(false);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="loading-container">
+        <div className="loading-content">
+          <div className="lds-ripple text-primary">
+            <div></div>
+            <div></div>
+          </div>
+          <div className="loading-text">Loading...</div>
+        </div>
+      </div>
+    );
+  }
+
+  // Allow admins to bypass maintenance mode
+  const hasAdminAccess = isAdmin || 
+                        user?.role === 'admin' || 
+                        user?.is_admin === true ||
+                        user?.email === 'admin@123.com';
+
+  if (maintenanceMode && !hasAdminAccess) {
+    // Show maintenance page WITH Hero background
+    return (
+      <div className="app-layout">
+        <Hero />
+        <main className="main-content">
+          <Maintenance />
+        </main>
+      </div>
+    );
+  }
+
+  return children;
+}
+
+// ==================================================================================
+// PROTECTED ROUTE COMPONENT
+// ==================================================================================
 function PrivateRoute() {
   const { isAuthenticated, isLoading } = useAuth();
 
@@ -40,10 +103,17 @@ function PrivateRoute() {
       </div>
     );
   }
-  return isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />;
+
+  return isAuthenticated ? (
+    <MaintenanceModeWrapper>
+      <Outlet />
+    </MaintenanceModeWrapper>
+  ) : <Navigate to="/login" replace />;
 }
 
-// 🚀 NEW: Admin route protection
+// ==================================================================================
+// ADMIN ROUTE PROTECTION
+// ==================================================================================
 function AdminRoute() {
   const { isAuthenticated, isLoading, user, isAdmin } = useAuth();
   
@@ -61,7 +131,6 @@ function AdminRoute() {
     );
   }
 
-  // Check if user is authenticated and is admin
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
@@ -92,7 +161,9 @@ function AdminRoute() {
   return <Outlet />;
 }
 
-// Layout with Hero background and Header (for pages including edit resume)
+// ==================================================================================
+// LAYOUT COMPONENTS
+// ==================================================================================
 function LayoutWithHeroAndHeader() {
   return (
     <div className="app-layout">
@@ -105,7 +176,6 @@ function LayoutWithHeroAndHeader() {
   );
 }
 
-// Layout with Hero but no Header (for login/register)
 function LayoutWithHeroNoHeader() {
   return (
     <div className="app-layout">
@@ -117,7 +187,6 @@ function LayoutWithHeroNoHeader() {
   );
 }
 
-// 🚀 NEW: Admin layout (no Hero, no Header - clean admin interface)
 function AdminLayout() {
   return (
     <div className="admin-layout">
@@ -128,6 +197,9 @@ function AdminLayout() {
   );
 }
 
+// ==================================================================================
+// MAIN APP COMPONENT
+// ==================================================================================
 export default function App() {
   return (
     <BrowserRouter>
@@ -135,13 +207,13 @@ export default function App() {
         <ResumeInfoProvider>
           <ToasterProvider>
             <Routes>
-              {/* Public pages with Hero but no Header */}
+              {/* PUBLIC ROUTES - Always accessible */}
               <Route element={<LayoutWithHeroNoHeader />}>
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
               </Route>
 
-              {/* Private routes */}
+              {/* PRIVATE ROUTES - Maintenance mode applies */}
               <Route element={<PrivateRoute />}>
                 <Route element={<LayoutWithHeroAndHeader />}>
                   <Route path="/dashboard" element={<Dashboard />} />
@@ -151,17 +223,15 @@ export default function App() {
                 </Route>
               </Route>
 
-              {/* 🚀 ADMIN ROUTES - Protected and Clean Layout */}
+              {/* ADMIN ROUTES - Bypass maintenance mode */}
               <Route element={<AdminRoute />}>
                 <Route element={<AdminLayout />}>
                   <Route path="/admin-panel" element={<AdminPanel />} />
                 </Route>
               </Route>
 
-              {/* Root redirect */}
+              {/* DEFAULT ROUTES */}
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              
-              {/* Catch all - redirect to dashboard */}
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
           </ToasterProvider>
