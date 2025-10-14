@@ -166,11 +166,4 @@ MIT (or your desired license)
 
 ## importent
 
-DROP DATABASE resume_builder;
-CREATE DATABASE resume_builder;
-
-Set-Location "E:\dummy pro\backend"
-$env:FLASK_APP = "app.py"
-flask db init
-flask db migrate -m "initial migration"
-flask db upgrade
+git add . && git commit -m "Updated some files" && git push

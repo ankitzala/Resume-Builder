@@ -1458,34 +1458,38 @@ def get_template_stats():
         }), 500
 
 # ------------------------------------------------------------------
-# Upload Template
+# Template Upload 
 # ------------------------------------------------------------------
 @admin_bp.route('/templates/upload', methods=['POST'])
 @jwt_required()
 @admin_required
 def upload_template():
-    """Upload a new template with JSX file and preview"""
+    """Upload a new template with JSX file and OPTIONAL preview image"""
     try:
+        # Get form data
         name = request.form.get('name', '').strip()
         description = request.form.get('description', '').strip()
         category = request.form.get('category', 'professional')
         
+        logger.info(f"📤 Template upload request: name={name}, category={category}")
+        
+        # Validate required fields
         if not name or not description:
-            return jsonify({'success': False, 'message': 'Name and description are required'}), 400
+            logger.error("❌ Name or description missing")
+            return jsonify({
+                'success': False,
+                'message': 'Name and description are required'
+            }), 400
         
-        # Check if template exists
-        existing = Template.query.filter_by(name=name).first()
-        if existing:
-            return jsonify({'success': False, 'message': 'Template with this name already exists'}), 400
-        
-        # Create upload folder if not exists
+        # Create upload folders if they don't exist
         os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-        os.makedirs(os.path.join(UPLOAD_FOLDER, 'previews'), exist_ok=True)
+        preview_folder = os.path.join(UPLOAD_FOLDER, 'previews')
+        os.makedirs(preview_folder, exist_ok=True)
         
         component_path = None
         preview_url = None
         
-        # Handle JSX/JS file upload
+        # ✅ Handle JSX/JS file upload (REQUIRED)
         if 'template' in request.files:
             file = request.files['template']
             if file and file.filename and allowed_file(file.filename, ALLOWED_EXTENSIONS):
@@ -1493,17 +1497,33 @@ def upload_template():
                 filepath = os.path.join(UPLOAD_FOLDER, filename)
                 file.save(filepath)
                 component_path = f"templates/{filename}"
-                logger.info(f"Template file saved: {filepath}")
+                logger.info(f"✅ Template file saved: {filepath}")
+            else:
+                logger.error("❌ Invalid template file")
+                return jsonify({
+                    'success': False,
+                    'message': 'Invalid template file. Only .jsx and .js files are allowed'
+                }), 400
+        else:
+            logger.error("❌ No template file in request")
+            return jsonify({
+                'success': False,
+                'message': 'Template file is required'
+            }), 400
         
-        # Handle preview image upload
+        # ✅ Handle preview image upload (OPTIONAL)
         if 'preview' in request.files:
             file = request.files['preview']
             if file and file.filename and allowed_file(file.filename, ALLOWED_IMAGES):
-                filename = secure_filename(f"{name.replace(' ', '_')}_preview_{file.filename}")
-                filepath = os.path.join(UPLOAD_FOLDER, 'previews', filename)
+                filename = secure_filename(f"preview_{name.replace(' ', '_')}_{file.filename}")
+                filepath = os.path.join(preview_folder, filename)
                 file.save(filepath)
                 preview_url = f"/uploads/templates/previews/{filename}"
-                logger.info(f"Preview image saved: {filepath}")
+                logger.info(f"✅ Preview image saved: {filepath}")
+            else:
+                logger.warning("⚠️ Invalid preview file provided, skipping")
+        else:
+            logger.info("ℹ️ No preview image provided (optional)")
         
         # Create template in database
         new_template = Template(
@@ -1511,7 +1531,7 @@ def upload_template():
             description=description,
             category=category,
             component_path=component_path,
-            preview_url=preview_url,
+            preview_url=preview_url,  # ✅ Can be None
             is_active=True,
             is_default=False
         )
@@ -1519,7 +1539,7 @@ def upload_template():
         db.session.add(new_template)
         db.session.commit()
         
-        logger.info(f"Template '{name}' created successfully with ID: {new_template.id}")
+        logger.info(f"🎉 Template '{name}' created successfully with ID: {new_template.id}")
         
         return jsonify({
             'success': True,
@@ -1528,10 +1548,14 @@ def upload_template():
         }), 201
         
     except Exception as e:
-        logger.error(f"Error uploading template: {str(e)}")
+        logger.error(f"❌ Error uploading template: {str(e)}")
         logger.error(traceback.format_exc())
         db.session.rollback()
-        return jsonify({'success': False, 'message': str(e)}), 500
+        return jsonify({
+            'success': False,
+            'message': f'Error uploading template: {str(e)}'
+        }), 500
+
 
 # ------------------------------------------------------------------
 # Get Template Preview (with code)

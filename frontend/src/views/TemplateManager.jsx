@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Card,
   Container,
@@ -14,139 +14,6 @@ import {
 } from "react-bootstrap";
 import api from "../api";
 
-// Sample resume data for live preview
-const SAMPLE_RESUME_DATA = {
-  personalDetails: {
-    firstName: 'John',
-    lastName: 'Doe',
-    email: 'john.doe@example.com',
-    phone: '+1 (555) 123-4567',
-    address: 'San Francisco, CA',
-    jobTitle: 'Senior Software Engineer'
-  },
-  summary: 'Experienced software engineer with 8+ years of expertise in full-stack development, specializing in React, Node.js, and cloud technologies. Proven track record of delivering scalable solutions and leading development teams.',
-  experiences: [
-    {
-      title: 'Senior Software Engineer',
-      companyName: 'Tech Innovations Inc.',
-      city: 'San Francisco',
-      state: 'CA',
-      startDate: '2020-01-15',
-      endDate: null,
-      workSummery: 'Led development of microservices architecture serving 10M+ users. Implemented CI/CD pipelines reducing deployment time by 60%. Mentored team of 5 junior developers.'
-    },
-    {
-      title: 'Software Engineer',
-      companyName: 'StartupXYZ',
-      city: 'Austin',
-      state: 'TX',
-      startDate: '2017-06-01',
-      endDate: '2019-12-31',
-      workSummery: 'Developed RESTful APIs and responsive frontend applications. Collaborated with cross-functional teams to deliver features on time.'
-    }
-  ],
-  educations: [
-    {
-      degree: 'Bachelor of Science',
-      major: 'Computer Science',
-      universityName: 'Stanford University',
-      startDate: '2013-09-01',
-      endDate: '2017-05-30',
-      description: 'GPA: 3.8/4.0. Dean\'s List all semesters.'
-    }
-  ],
-  skills: [
-    { name: 'React.js', rating: 5 },
-    { name: 'Node.js', rating: 5 },
-    { name: 'Python', rating: 4 },
-    { name: 'PostgreSQL', rating: 4 },
-    { name: 'AWS', rating: 4 },
-    { name: 'Docker', rating: 5 },
-    { name: 'TypeScript', rating: 4 },
-    { name: 'GraphQL', rating: 3 }
-  ]
-};
-
-// ==================================================================================
-// LIVE TEMPLATE PREVIEW COMPONENT
-// ==================================================================================
-const LiveTemplatePreview = ({ templatePath, componentName }) => {
-  const [TemplateComponent, setTemplateComponent] = useState(null);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const loadTemplate = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-
-        // Dynamically import the template
-        // This requires templates to be in src/templates/ directory
-        const module = await import(`../templates/${componentName}.jsx`);
-        const Component = module.default || module[componentName];
-        
-        if (!Component) {
-          throw new Error(`Component "${componentName}" not found in template file`);
-        }
-
-        setTemplateComponent(() => Component);
-      } catch (err) {
-        console.error('Error loading template:', err);
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    if (componentName) {
-      loadTemplate();
-    }
-  }, [componentName, templatePath]);
-
-  if (loading) {
-    return (
-      <div className="text-center py-5">
-        <div className="spinner-border text-primary mb-3"></div>
-        <p>Loading live template preview...</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <Alert variant="warning">
-        <i className="fas fa-exclamation-triangle me-2"></i>
-        <strong>Cannot Load Live Preview:</strong>
-        <p className="mb-0 mt-2">{error}</p>
-        <p className="mb-0 mt-2 small">
-          Note: Templates must be placed in <code>src/templates/</code> directory to show live preview.
-        </p>
-      </Alert>
-    );
-  }
-
-  if (!TemplateComponent) {
-    return (
-      <Alert variant="info">
-        <i className="fas fa-info-circle me-2"></i>
-        No live preview available for this template.
-      </Alert>
-    );
-  }
-
-  return (
-    <div style={{ transform: 'scale(0.8)', transformOrigin: 'top center' }}>
-      <Suspense fallback={<div className="text-center py-5"><div className="spinner-border text-primary" /></div>}>
-        <TemplateComponent resumeData={SAMPLE_RESUME_DATA} />
-      </Suspense>
-    </div>
-  );
-};
-
-// ==================================================================================
-// TEMPLATE MANAGER COMPONENT
-// ==================================================================================
 function TemplateManager() {
   const [templates, setTemplates] = useState([]);
   const [stats, setStats] = useState({});
@@ -179,11 +46,9 @@ function TemplateManager() {
     try {
       setLoading(true);
       const { data } = await api.get('/admin/templates');
-      console.log('Templates loaded:', data.templates);
       setTemplates(data.templates || []);
       setError(null);
     } catch (err) {
-      console.error('Error fetching templates:', err);
       setError('Failed to load templates');
       setTemplates([]);
     } finally {
@@ -196,12 +61,11 @@ function TemplateManager() {
       const { data } = await api.get('/admin/templates/stats');
       setStats(data.stats || {});
     } catch (err) {
-      console.error('Error fetching template stats:', err);
+      console.error('Error fetching stats:', err);
     }
   };
 
   const handlePreview = async (template) => {
-    console.log('Opening preview for:', template);
     setSelectedTemplate(template);
     setShowPreviewModal(true);
     setLoadingPreview(true);
@@ -209,31 +73,27 @@ function TemplateManager() {
 
     try {
       const { data } = await api.get(`/admin/templates/${template.id}/preview`);
-      console.log('Preview data:', data);
-      
-      if (data.success && data.code) {
-        setTemplateCode(data.code);
-        console.log('Template code loaded, length:', data.code.length);
-      }
+      if (data.success && data.code) setTemplateCode(data.code);
     } catch (err) {
-      console.error('Error loading template code:', err);
+      console.error('Error loading code:', err);
     } finally {
       setLoadingPreview(false);
     }
   };
 
   const handleDelete = async (templateId, templateName) => {
-    if (!window.confirm(`Are you sure you want to delete "${templateName}"? This action cannot be undone.`)) return;
-
+    if (!window.confirm(`Delete "${templateName}"?`)) return;
     try {
       const { data } = await api.delete(`/admin/templates/${templateId}`);
       if (data.success) {
-        setSuccess(`Template "${templateName}" deleted successfully`);
+        setSuccess(`Template deleted successfully`);
         fetchTemplates();
+        fetchStats();
         setTimeout(() => setSuccess(''), 3000);
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to delete template');
+      setTimeout(() => setError(null), 5000);
     }
   };
 
@@ -241,12 +101,14 @@ function TemplateManager() {
     try {
       const { data } = await api.put(`/admin/templates/${templateId}/toggle`);
       if (data.success) {
-        setSuccess(`Template ${data.template.isActive ? 'activated' : 'deactivated'} successfully`);
+        setSuccess(`Template ${data.template.isActive ? 'activated' : 'deactivated'}`);
         fetchTemplates();
+        fetchStats();
         setTimeout(() => setSuccess(''), 3000);
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to toggle template status');
+      setError('Failed to toggle template status');
+      setTimeout(() => setError(null), 5000);
     }
   };
 
@@ -255,12 +117,13 @@ function TemplateManager() {
     try {
       const { data } = await api.put(`/admin/templates/${templateId}/set-default`);
       if (data.success) {
-        setSuccess('Default template updated successfully');
+        setSuccess('Default template updated');
         fetchTemplates();
         setTimeout(() => setSuccess(''), 3000);
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to set default template');
+      setError('Failed to set default template');
+      setTimeout(() => setError(null), 5000);
     }
   };
 
@@ -271,70 +134,82 @@ function TemplateManager() {
 
   const handleTemplateFileChange = (e) => {
     const file = e.target.files[0];
-    if (file) {
-      const validExtensions = ['.jsx', '.js'];
-      const fileExtension = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
-      
-      if (!validExtensions.includes(fileExtension)) {
-        setError('Please upload a valid JSX or JS file');
-        return;
-      }
+    if (!file) return;
 
-      if (file.size > 1 * 1024 * 1024) {
-        setError('File size must be less than 1MB');
-        return;
-      }
-
-      setFormData(prev => ({
-        ...prev,
-        templateFile: file,
-        templateFileName: file.name
-      }));
-      setError(null);
+    const validExtensions = ['.jsx', '.js'];
+    const fileExtension = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+    
+    if (!validExtensions.includes(fileExtension)) {
+      setError('Please upload a .jsx or .js file');
+      setTimeout(() => setError(null), 5000);
+      e.target.value = '';
+      return;
     }
+
+    if (file.size > 1 * 1024 * 1024) {
+      setError('File must be less than 1MB');
+      setTimeout(() => setError(null), 5000);
+      e.target.value = '';
+      return;
+    }
+
+    setFormData(prev => ({
+      ...prev,
+      templateFile: file,
+      templateFileName: file.name
+    }));
+    setError(null);
   };
 
   const handlePreviewFileChange = (e) => {
     const file = e.target.files[0];
-    if (file) {
-      if (!file.type.startsWith('image/')) {
-        setError('Please upload a valid image file');
-        return;
-      }
-
-      if (file.size > 5 * 1024 * 1024) {
-        setError('Image size must be less than 5MB');
-        return;
-      }
-
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormData(prev => ({
-          ...prev,
-          previewFile: file,
-          previewPreview: reader.result
-        }));
-      };
-      reader.readAsDataURL(file);
-      setError(null);
+    if (!file) return;
+    
+    if (!file.type.startsWith('image/')) {
+      setError('Please upload a valid image file');
+      setTimeout(() => setError(null), 5000);
+      e.target.value = '';
+      return;
     }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Image must be less than 5MB');
+      setTimeout(() => setError(null), 5000);
+      e.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setFormData(prev => ({
+        ...prev,
+        previewFile: file,
+        previewPreview: reader.result
+      }));
+    };
+    reader.onerror = () => {
+      setError('Failed to read image file');
+      setTimeout(() => setError(null), 5000);
+    };
+    reader.readAsDataURL(file);
+    setError(null);
   };
 
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
-    
-    if (!formData.name.trim() || !formData.description.trim()) {
-      setError('Name and description are required');
+
+    if (!formData.name.trim()) {
+      setError('Template name is required');
+      return;
+    }
+
+    if (!formData.description.trim()) {
+      setError('Template description is required');
       return;
     }
 
     if (!formData.templateFile) {
-      setError('Please upload a template JSX file');
-      return;
-    }
-
-    if (!formData.previewFile) {
-      setError('Please upload a preview image');
+      setError('Please upload a template file');
       return;
     }
 
@@ -347,7 +222,10 @@ function TemplateManager() {
       uploadData.append('description', formData.description.trim());
       uploadData.append('category', formData.category);
       uploadData.append('template', formData.templateFile);
-      uploadData.append('preview', formData.previewFile);
+      
+      if (formData.previewFile) {
+        uploadData.append('preview', formData.previewFile);
+      }
 
       const { data } = await api.post('/admin/templates/upload', uploadData, {
         headers: { 'Content-Type': 'multipart/form-data' }
@@ -366,7 +244,10 @@ function TemplateManager() {
           previewPreview: null
         });
         fetchTemplates();
+        fetchStats();
         setTimeout(() => setSuccess(''), 3000);
+      } else {
+        throw new Error(data.message || 'Upload failed');
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to upload template');
@@ -397,16 +278,8 @@ function TemplateManager() {
     setFormData(prev => ({ ...prev, previewFile: null, previewPreview: null }));
   };
 
-  // Extract component name from filename (e.g., "ModernTemplate.jsx" -> "ModernTemplate")
-  const getComponentName = (componentPath) => {
-    if (!componentPath) return null;
-    const filename = componentPath.split('/').pop();
-    return filename.replace(/\.(jsx|js)$/, '');
-  };
-
   return (
     <Container fluid>
-      {/* Success/Error Messages */}
       {success && (
         <Alert variant="success" dismissible onClose={() => setSuccess('')} className="mb-3">
           <i className="fas fa-check-circle me-2"></i>{success}
@@ -419,13 +292,12 @@ function TemplateManager() {
         </Alert>
       )}
 
-      {/* Header Stats - Same as before */}
       <Row className="mb-4">
         <Col md="4">
           <Card>
             <Card.Body className="text-center">
               <h3 className="text-primary">{stats.totalTemplates || 0}</h3>
-              <p className="text-muted mb-0">Available Templates</p>
+              <p className="text-muted mb-0">Total Templates</p>
             </Card.Body>
           </Card>
         </Col>
@@ -440,20 +312,14 @@ function TemplateManager() {
         <Col md="4">
           <Card>
             <Card.Body className="text-center">
-              <Button 
-                variant="primary" 
-                onClick={() => setShowUploadModal(true)}
-                className="w-100"
-              >
-                <i className="fas fa-plus me-2"></i>
-                Upload New Template
+              <Button variant="primary" onClick={() => setShowUploadModal(true)} className="w-100">
+                <i className="fas fa-plus me-2"></i>Upload New Template
               </Button>
             </Card.Body>
           </Card>
         </Col>
       </Row>
 
-      {/* Template List - Same as before */}
       <Row>
         <Col md="12">
           <Card>
@@ -478,7 +344,7 @@ function TemplateManager() {
                     <Col md="4" key={template.id} className="mb-4">
                       <Card className="h-100 shadow-sm">
                         <div 
-                          className="template-preview bg-light d-flex align-items-center justify-content-center position-relative"
+                          className="template-preview bg-light d-flex align-items-center justify-content-center"
                           style={{ height: '200px', cursor: 'pointer', borderBottom: '1px solid #dee2e6' }}
                           onClick={() => handlePreview(template)}
                         >
@@ -491,7 +357,7 @@ function TemplateManager() {
                           ) : (
                             <div className="text-center">
                               <i className="fas fa-file-code fa-3x text-muted mb-2"></i>
-                              <p className="text-muted mb-0">Click to Preview</p>
+                              <p className="text-muted mb-0">No Preview</p>
                             </div>
                           )}
                         </div>
@@ -508,14 +374,13 @@ function TemplateManager() {
                           <p className="text-muted small mb-2">{template.description || 'No description'}</p>
                           <div className="d-flex justify-content-between align-items-center mb-3">
                             <small className="text-muted">
-                              <i className="fas fa-users me-1"></i>
-                              {template.usageCount || 0} uses
+                              <i className="fas fa-users me-1"></i>{template.usageCount || 0} uses
                             </small>
                             <Badge bg="info">{template.category}</Badge>
                           </div>
                           <div className="d-grid gap-2">
                             <Button variant="outline-primary" size="sm" onClick={() => handlePreview(template)}>
-                              <i className="fas fa-eye me-1"></i>Preview Template
+                              <i className="fas fa-eye me-1"></i>Preview
                             </Button>
                             <div className="btn-group">
                               <Button 
@@ -542,7 +407,7 @@ function TemplateManager() {
                               disabled={template.isDefault}
                             >
                               <i className="fas fa-trash me-1"></i>
-                              {template.isDefault ? 'Default (Cannot Delete)' : 'Delete Template'}
+                              {template.isDefault ? 'Cannot Delete' : 'Delete'}
                             </Button>
                           </div>
                         </Card.Body>
@@ -556,64 +421,193 @@ function TemplateManager() {
         </Col>
       </Row>
 
-      {/* Upload Modal - Same as before */}
+      {/* Upload Modal */}
       <Modal show={showUploadModal} onHide={closeUploadModal} size="lg" centered>
-        {/* ... Upload modal code stays the same ... */}
+        <Modal.Header closeButton style={{ background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', color: 'white' }}>
+          <Modal.Title>
+            <i className="fas fa-cloud-upload-alt me-2"></i>Upload New Template
+          </Modal.Title>
+        </Modal.Header>
+        <Form onSubmit={handleUploadSubmit}>
+          <Modal.Body>
+            <Form.Group className="mb-3">
+              <Form.Label>Template Name <span className="text-danger">*</span></Form.Label>
+              <Form.Control 
+                type="text" 
+                name="name" 
+                value={formData.name} 
+                onChange={handleFormChange} 
+                placeholder="e.g., Modern Professional Template" 
+                required 
+                disabled={uploading} 
+              />
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label>Description <span className="text-danger">*</span></Form.Label>
+              <Form.Control 
+                as="textarea" 
+                rows={3} 
+                name="description" 
+                value={formData.description} 
+                onChange={handleFormChange} 
+                placeholder="Describe your template..." 
+                required 
+                disabled={uploading} 
+              />
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label>Category</Form.Label>
+              <Form.Select 
+                name="category" 
+                value={formData.category} 
+                onChange={handleFormChange} 
+                disabled={uploading}
+              >
+                <option value="professional">Professional</option>
+                <option value="creative">Creative</option>
+                <option value="traditional">Traditional</option>
+                <option value="modern">Modern</option>
+                <option value="minimalist">Minimalist</option>
+                <option value="executive">Executive</option>
+              </Form.Select>
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label>Template File (.jsx/.js) <span className="text-danger">*</span></Form.Label>
+              {formData.templateFileName ? (
+                <div className="border rounded p-3 bg-success bg-opacity-10 d-flex justify-content-between align-items-center">
+                  <div>
+                    <i className="fas fa-check-circle text-success me-2"></i>
+                    <strong>{formData.templateFileName}</strong>
+                    <small className="text-muted ms-2">({(formData.templateFile.size / 1024).toFixed(2)} KB)</small>
+                  </div>
+                  <Button variant="danger" size="sm" onClick={removeTemplateFile} disabled={uploading}>
+                    <i className="fas fa-times"></i>
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <div 
+                    className="border border-2 border-dashed rounded p-4 text-center" 
+                    style={{ cursor: 'pointer', background: '#f8f9fa' }}
+                    onClick={() => document.getElementById('template-file-input').click()}
+                  >
+                    <i className="fas fa-file-code fa-3x text-muted mb-2"></i>
+                    <p className="mb-1 fw-bold">Click to upload template file</p>
+                    <small className="text-muted">JSX or JS file (Max 1MB)</small>
+                  </div>
+                  <input 
+                    id="template-file-input" 
+                    type="file" 
+                    accept=".jsx,.js" 
+                    onChange={handleTemplateFileChange} 
+                    disabled={uploading} 
+                    style={{ display: 'none' }} 
+                  />
+                </>
+              )}
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label>Preview Image <span className="text-muted">(Optional)</span></Form.Label>
+              {formData.previewPreview ? (
+                <div className="position-relative border rounded p-2 bg-success bg-opacity-10">
+                  <img 
+                    src={formData.previewPreview} 
+                    alt="Preview" 
+                    style={{ width: '100%', maxHeight: '200px', objectFit: 'contain' }} 
+                  />
+                  <Button 
+                    variant="danger" 
+                    size="sm" 
+                    className="position-absolute top-0 end-0 m-2" 
+                    onClick={removePreviewImage} 
+                    disabled={uploading}
+                  >
+                    <i className="fas fa-times"></i>
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <div 
+                    className="border border-2 border-dashed rounded p-4 text-center" 
+                    style={{ cursor: 'pointer', background: '#f8f9fa' }}
+                    onClick={() => document.getElementById('preview-file-input').click()}
+                  >
+                    <i className="fas fa-image fa-3x text-muted mb-2"></i>
+                    <p className="mb-1 fw-bold">Click to upload preview image</p>
+                    <small className="text-muted">PNG, JPG (Max 5MB) - Optional</small>
+                  </div>
+                  <input 
+                    id="preview-file-input" 
+                    type="file" 
+                    accept="image/*" 
+                    onChange={handlePreviewFileChange} 
+                    disabled={uploading} 
+                    style={{ display: 'none' }} 
+                  />
+                </>
+              )}
+            </Form.Group>
+          </Modal.Body>
+          <Modal.Footer>
+            <Button variant="secondary" onClick={closeUploadModal} disabled={uploading}>
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" disabled={uploading}>
+              {uploading ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-2" />
+                  Uploading...
+                </>
+              ) : (
+                <>
+                  <i className="fas fa-upload me-1"></i>
+                  Upload Template
+                </>
+              )}
+            </Button>
+          </Modal.Footer>
+        </Form>
       </Modal>
 
-      {/* Preview Modal WITH LIVE RENDERING */}
+      {/* Preview Modal - WITHOUT LIVE PREVIEW */}
       <Modal show={showPreviewModal} onHide={() => setShowPreviewModal(false)} size="xl" fullscreen centered>
         <Modal.Header closeButton>
-          <Modal.Title><i className="fas fa-eye me-2"></i>{selectedTemplate?.name} - Preview</Modal.Title>
+          <Modal.Title><i className="fas fa-eye me-2"></i>{selectedTemplate?.name}</Modal.Title>
         </Modal.Header>
         <Modal.Body style={{ background: '#f0f0f0', padding: '20px' }}>
           {loadingPreview ? (
             <div className="text-center py-5">
               <div className="spinner-border text-primary mb-3" style={{width: '3rem', height: '3rem'}} />
-              <p>Loading template preview...</p>
+              <p>Loading preview...</p>
             </div>
           ) : (
-            <Tabs defaultActiveKey="live" className="mb-3">
-              {/* LIVE PREVIEW TAB */}
-              <Tab eventKey="live" title={<><i className="fas fa-play-circle me-2"></i>Live Preview</>}>
-                <div style={{ 
-                  background: 'white', 
-                  padding: '20px', 
-                  minHeight: '600px', 
-                  borderRadius: '8px',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.1)', 
-                  overflow: 'auto' 
-                }}>
-                  <LiveTemplatePreview 
-                    templatePath={selectedTemplate?.componentPath}
-                    componentName={getComponentName(selectedTemplate?.componentPath)}
-                  />
-                </div>
-              </Tab>
-
-              {/* PREVIEW IMAGE TAB */}
-              <Tab eventKey="preview" title={<><i className="fas fa-image me-2"></i>Preview Image</>}>
+            <Tabs defaultActiveKey="preview" className="mb-3">
+              {/* Preview Image Tab */}
+              <Tab eventKey="preview" title={<><i className="fas fa-image me-2"></i>Preview</>}>
                 <div style={{ 
                   background: 'white', 
                   padding: '40px', 
                   minHeight: '600px', 
-                  borderRadius: '8px',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.1)', 
-                  textAlign: 'center',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
+                  borderRadius: '8px', 
+                  textAlign: 'center', 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  justifyContent: 'center' 
                 }}>
                   {selectedTemplate?.previewUrl || selectedTemplate?.preview ? (
                     <img 
                       src={selectedTemplate.previewUrl || selectedTemplate.preview}
                       alt={selectedTemplate.name}
                       style={{ 
-                        maxWidth: '100%',
-                        maxHeight: '100%',
-                        objectFit: 'contain',
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-                        borderRadius: '8px'
+                        maxWidth: '100%', 
+                        maxHeight: '100%', 
+                        objectFit: 'contain', 
+                        boxShadow: '0 4px 12px rgba(0,0,0,0.15)', 
+                        borderRadius: '8px' 
                       }}
                     />
                   ) : (
@@ -625,27 +619,34 @@ function TemplateManager() {
                   )}
                 </div>
               </Tab>
-              
-              {/* Template Code Tab */}
-              <Tab eventKey="code" title={<><i className="fas fa-code me-2"></i>Template Code</>}>
+
+              {/* Source Code Tab */}
+              <Tab eventKey="code" title={<><i className="fas fa-code me-2"></i>Source Code</>}>
                 <div style={{ background: '#1e1e1e', borderRadius: '8px', overflow: 'hidden' }}>
                   {templateCode ? (
-                    <pre style={{ background: '#1e1e1e', color: '#d4d4d4', padding: '20px', margin: 0,
-                      maxHeight: '600px', overflow: 'auto', fontSize: '14px', lineHeight: '1.5' }}>
+                    <pre style={{ 
+                      background: '#1e1e1e', 
+                      color: '#d4d4d4', 
+                      padding: '20px', 
+                      margin: 0, 
+                      maxHeight: '600px', 
+                      overflow: 'auto', 
+                      fontSize: '14px', 
+                      lineHeight: '1.5' 
+                    }}>
                       <code>{templateCode}</code>
                     </pre>
                   ) : (
                     <div className="text-center py-5" style={{background: 'white', borderRadius: '8px'}}>
                       <i className="fas fa-file-code fa-4x text-muted mb-3"></i>
-                      <h5>No Template Code</h5>
-                      <p className="text-muted">Template code could not be loaded</p>
+                      <h5>Source code not available</h5>
                     </div>
                   )}
                 </div>
               </Tab>
               
               {/* Template Info Tab */}
-              <Tab eventKey="info" title={<><i className="fas fa-info-circle me-2"></i>Info</>}>
+              <Tab eventKey="info" title={<><i className="fas fa-info-circle me-2"></i>Information</>}>
                 <Card>
                   <Card.Body>
                     <h4 className="mb-3">{selectedTemplate?.name}</h4>
@@ -657,7 +658,7 @@ function TemplateManager() {
                         <Badge bg="info" className="ms-2">{selectedTemplate?.category}</Badge>
                       </Col>
                       <Col md="6">
-                        <strong><i className="fas fa-users me-2"></i>Usage:</strong>
+                        <strong><i className="fas fa-users me-2"></i>Usage Count:</strong>
                         <span className="ms-2">{selectedTemplate?.usageCount || 0}</span>
                       </Col>
                     </Row>
@@ -669,7 +670,7 @@ function TemplateManager() {
                         </Badge>
                       </Col>
                       <Col md="6">
-                        <strong><i className="fas fa-star me-2"></i>Default:</strong>
+                        <strong><i className="fas fa-star me-2"></i>Default Template:</strong>
                         <span className="ms-2">{selectedTemplate?.isDefault ? '✅ Yes' : '❌ No'}</span>
                       </Col>
                     </Row>
